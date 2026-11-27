@@ -1,0 +1,25 @@
+# Two targets, same models:
+#  - local  : reads data/regularite_tgv.csv on the laptop, writes Parquet to output/
+#  - onyxia : reads the bronze CSV on Onyxia S3, writes Parquet back to S3
+# Paths come from environment variables set by src/scripts/run_local.ps1 or src/scripts/onyxia_env.sh.
+tgv:
+  target: local
+  outputs:
+    local:
+      type: duckdb
+      path: "{{ env_var('TGV_DUCKDB_PATH', 'tgv.duckdb') }}"
+      threads: 4
+
+    onyxia:
+      type: duckdb
+      path: "{{ env_var('TGV_DUCKDB_PATH', 'tgv.duckdb') }}"
+      threads: 4
+      extensions:
+        - httpfs
+      settings:
+        s3_region: "{{ env_var('AWS_DEFAULT_REGION', 'us-east-1') }}"
+        s3_endpoint: "{{ env_var('TGV_S3_ENDPOINT', '') }}"
+        s3_access_key_id: "{{ env_var('AWS_ACCESS_KEY_ID', '') }}"
+        s3_secret_access_key: "{{ env_var('AWS_SECRET_ACCESS_KEY', '') }}"
+        s3_session_token: "{{ env_var('AWS_SESSION_TOKEN', '') }}"
+        s3_url_style: path

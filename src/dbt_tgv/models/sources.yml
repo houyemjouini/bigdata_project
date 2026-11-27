@@ -1,0 +1,16 @@
+version: 2
+
+sources:
+  - name: bronze
+    description: Raw SNCF file, exactly as published (bronze layer, never modified).
+    tables:
+      - name: regularite_tgv
+        description: >
+          Régularité mensuelle TGV par liaisons (AQST), SNCF Voyageurs, licence ODbL.
+          One row per month and route. Comments may span several lines inside quotes.
+        meta:
+          # all_varchar: every column is read as text, typing happens in silver with TRY_CAST
+          # so that bad values are counted instead of crashing the read.
+          external_location: >-
+            read_csv('{{ env_var("TGV_RAW_PATH") }}', delim=';', header=true, quote='"',
+            escape='"', all_varchar=true, names={{ var("raw_columns") }})

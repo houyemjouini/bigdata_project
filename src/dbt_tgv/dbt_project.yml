@@ -1,0 +1,52 @@
+name: tgv
+version: "1.0.0"
+profile: tgv
+
+model-paths: ["models"]
+test-paths: ["tests"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+vars:
+  # Positional names given to the 26 columns of the SNCF CSV.
+  # The original French headers contain accents, spaces and quotes, so we rename at read time.
+  raw_columns:
+    - month_raw
+    - service
+    - departure_station
+    - arrival_station
+    - avg_trip_duration_min
+    - planned_trains
+    - cancelled_trains
+    - cancellation_comment
+    - late_departure_trains
+    - avg_delay_late_departure_min
+    - avg_delay_all_departure_min
+    - departure_delay_comment
+    - late_arrival_trains
+    - avg_delay_late_arrival_min
+    - avg_delay_all_arrival_min
+    - arrival_delay_comment
+    - late_over_15_trains
+    - avg_delay_late_over_15_min
+    - late_over_30_trains
+    - late_over_60_trains
+    - pct_cause_external
+    - pct_cause_infrastructure
+    - pct_cause_traffic_management
+    - pct_cause_rolling_stock
+    - pct_cause_station_management
+    - pct_cause_passengers
+  # Minimum number of observed months for a route to be ranked in gold
+  min_months_for_ranking: 24
+  # Tolerance (percentage points) when checking that the 6 delay causes sum to 100
+  cause_sum_tolerance: 1.0
+
+models:
+  tgv:
+    silver:
+      +materialized: view
+    gold:
+      +materialized: view
+    quality:
+      +materialized: view

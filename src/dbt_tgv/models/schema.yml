@@ -1,0 +1,44 @@
+version: 2
+
+models:
+  - name: int_regularite_flagged
+    description: Typed bronze rows with one boolean flag per data-quality rule and a rejection reason.
+
+  - name: stg_regularite
+    description: Silver. Valid rows only, one per month and route.
+    columns:
+      - name: month
+        tests: [not_null]
+      - name: departure_station
+        tests: [not_null]
+      - name: arrival_station
+        tests: [not_null]
+      - name: run_trains
+        tests: [not_null]
+      - name: service
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['NATIONAL', 'INTERNATIONAL']
+              config:
+                severity: warn
+
+  - name: quarantine_regularite
+    description: Rows rejected from silver, with the reason.
+    columns:
+      - name: rejection_reason
+        tests: [not_null]
+
+  - name: quality_report
+    description: Number of rows affected by each data-quality rule.
+
+  - name: route_punctuality
+    description: Gold. Punctuality and dominant delay cause per route over the whole period.
+    columns:
+      - name: punctuality_pct
+        tests: [not_null]
+      - name: trains_run
+        tests: [not_null]
+
+  - name: route_yearly
+    description: Gold. Punctuality per route and year, with year-on-year change.
