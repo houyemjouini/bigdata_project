@@ -1,9 +1,18 @@
+# Raw data is downloaded by src/ingest, never committed
 data/
+output/
+# Local DuckDB databases
 *.duckdb
 *.duckdb.wal
+# Python / uv
 .venv/
 __pycache__/
-target/
+# dbt artifacts
+src/dbt_tgv/target/
+src/dbt_tgv/logs/
+src/dbt_tgv/dbt_packages/
 logs/
-dbt_packages/
+# Secrets (never commit credentials)
 .env
+*.secret.yaml
+src/dbt_tgv/.user.yml
