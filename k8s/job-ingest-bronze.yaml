@@ -1,0 +1,75 @@
+# Bronze ingestion: download the raw SNCF CSV and upload it unchanged to S3.
+#   initContainer "download": curl + size check (1-5 MB) + sha256
+#   container     "upload"  : aws s3 cp with provenance metadata
+# The platform quota requires CPU/memory limits on every container.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: tgv-ingest-bronze
+  labels:
+    app: bigdata-project
+    layer: bronze
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 300
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app: bigdata-project
+        layer: bronze
+    spec:
+      restartPolicy: Never
+      volumes:
+        - name: work
+          emptyDir: {}
+      initContainers:
+        - name: download
+          image: curlimages/curl:8.11.1
+          envFrom:
+            - configMapRef:
+                name: tgv-ingest-config
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -eu
+              echo "download start $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+              curl -fsSL -o /work/regularite_tgv.csv "$SOURCE_URL"
+              SIZE=$(wc -c < /work/regularite_tgv.csv)
+              echo "size_bytes=$SIZE"
+              if [ "$SIZE" -lt 1000000 ] || [ "$SIZE" -gt 5000000 ]; then
+                echo "ERROR: raw file outside the 1-5 MB range"; exit 1
+              fi
+              sha256sum /work/regularite_tgv.csv | cut -d' ' -f1 > /work/sha256.txt
+              echo "sha256=$(cat /work/sha256.txt)"
+          volumeMounts:
+            - name: work
+              mountPath: /work
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 200m, memory: 128Mi}
+      containers:
+        - name: upload
+          image: amazon/aws-cli:2.22.35
+          envFrom:
+            - configMapRef:
+                name: tgv-ingest-config
+            - secretRef:
+                name: tgv-s3
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -eu
+              TS=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+              DEST="s3://$BUCKET/$PREFIX/bronze/regularite_tgv.csv"
+              aws s3 cp /work/regularite_tgv.csv "$DEST" \
+                --endpoint-url "$AWS_S3_ENDPOINT_URL" \
+                --metadata "dataset=$DATASET_ID,ingested-at=$TS,sha256=$(cat /work/sha256.txt)"
+              echo "uploaded to $DEST at $TS"
+              aws s3 ls "s3://$BUCKET/$PREFIX/bronze/" --endpoint-url "$AWS_S3_ENDPOINT_URL"
+          volumeMounts:
+            - name: work
+              mountPath: /work
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 256Mi}

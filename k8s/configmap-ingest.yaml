@@ -1,0 +1,12 @@
+# Non-sensitive settings of the bronze ingestion Job.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tgv-ingest-config
+  labels:
+    app: bigdata-project
+data:
+  SOURCE_URL: "https://ressources.data.sncf.com/api/explore/v2.1/catalog/datasets/regularite-mensuelle-tgv-aqst/exports/csv?use_labels=true"
+  DATASET_ID: "sncf-regularite-mensuelle-tgv-aqst"
+  BUCKET: "user-h-jouini-ece"
+  PREFIX: "bigdata_project"
