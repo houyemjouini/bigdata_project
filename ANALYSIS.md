@@ -55,11 +55,47 @@ flowchart LR
 | Étape | Choix | Alternative écartée | Raison et mesure |
 | --- | --- | --- | --- |
 | Ingestion | Job Kubernetes (curl + aws-cli) | Dépôt manuel par l'interface Onyxia | Rejouable, tracé dans les logs, contrôle de taille et d'empreinte |
-| Stockage | CSV brut en bronze, Parquet ensuite | Tout garder en CSV | Taille et temps de requête mesurés par `src/benchmark/bench_formats.py` |
-| Transformation | dbt + DuckDB | PySpark | Spark met plusieurs secondes à démarrer pour 2,9 Mo ; mesuré par `src/benchmark/bench_spark.py` |
+| Stockage | CSV brut en bronze, Parquet ensuite | Tout garder en CSV | Parquet 2,5 fois plus petit et requête 7 fois plus rapide (voir les mesures ci-dessous) |
+| Transformation | dbt + DuckDB | PySpark | Même résultat, mais Spark met 23,5 s contre 0,2 s pour DuckDB, surtout à cause de son démarrage (13,6 s) |
 | Format de table | Fichiers Parquet | Iceberg + Polaris | Une seule écriture par exécution, sans mise à jour concurrente ; Polaris et PostgreSQL saturaient le quota Onyxia (4 CPU, 4 Go, 20 Go) |
 | Requêtes gold | DuckDB | Trino | Pas besoin d'un moteur distribué pour 2,9 Mo |
 | Vérification | Python, module `csv` | La même requête dans DuckDB | Un outil différent ne reproduit pas la même erreur |
+
+### Mesures sur Onyxia (11/12/2026)
+
+Même requête (agrégation par liaison) lancée 5 fois, temps médian. Scripts : `src/benchmark/bench_formats.py` et `src/benchmark/bench_spark.py`.
+
+```mermaid
+xychart-beta
+  title "Temps de requête DuckDB (s)"
+  x-axis ["CSV x1", "Parquet x1", "CSV x100", "Parquet x100"]
+  y-axis "secondes" 0 --> 1.8
+  bar [0.0786, 0.0116, 1.6559, 0.0503]
+```
+
+```mermaid
+xychart-beta
+  title "Taille du fichier (Mo)"
+  x-axis ["CSV x1", "Parquet x1", "CSV x100", "Parquet x100"]
+  y-axis "Mo" 0 --> 300
+  bar [2.91, 1.15, 289.56, 6.40]
+```
+
+| Jeu | Lignes | CSV (Mo / s) | Parquet (Mo / s) | Gain Parquet |
+| --- | --- | --- | --- | --- |
+| x1 | 12 907 | 2,91 / 0,079 | 1,15 / 0,012 | 2,5x plus petit, 6,8x plus rapide |
+| x100 | 1 290 700 | 289,56 / 1,656 | 6,40 / 0,050 | 45x plus petit, 33x plus rapide |
+
+```mermaid
+xychart-beta
+  title "Spark local contre DuckDB, même requête (s)"
+  x-axis ["Spark : démarrage", "Spark : requête", "Spark : total", "DuckDB : total"]
+  y-axis "secondes" 0 --> 25
+  bar [13.59, 9.94, 23.54, 0.20]
+```
+
+Les deux moteurs trouvent la même liaison la moins ponctuelle (Italie → Paris Lyon, 66,9711 %) et le même top 5.
+À cette taille, Spark paie surtout le démarrage de la JVM : il n'apporte rien tant que les données tiennent sur une machine.
 
 **Idempotence.** Relancer le pipeline réécrit les mêmes fichiers (même clé S3, Parquet remplacé), donc jamais de doublon.
 
@@ -136,6 +172,7 @@ partitionnement changeraient.
 **Mesure.** `src/benchmark/bench_formats.py --scale 100` recopie le fichier 100 fois et mesure la même requête sur le
 CSV et sur le Parquet (taille et temps pour x1 et x100). Les lignes recopiées se ressemblent, donc le Parquet x100 se
 compresse mieux qu'il ne le ferait avec de vraies données : la mesure donne une tendance, pas une prévision exacte.
+Résultat : à x100, la requête sur le CSV passe à 1,66 s alors qu'elle reste à 0,05 s sur le Parquet (section 2).
 
 **Ce qui changerait.**
 
@@ -147,5 +184,17 @@ compresse mieux qu'il ne le ferait avec de vraies données : la mesure donne une
 
 ## 6. Preuves
 
-Toutes les captures sont dans le dossier [`evidence/`](evidence/) (01 à 11) ; chacune montre le namespace
-`user-h-jouini-ece` et la date.
+Exécution complète sur Onyxia le 11/12/2026 ; les chiffres sont identiques à ceux de l'exécution locale.
+Toutes les captures sont dans le dossier [`evidence/`](evidence/) ; chacune montre le namespace `user-h-jouini-ece` et la date.
+
+| Capture | Ce qu'elle prouve |
+| --- | --- |
+| [01](evidence/01_k8s_secret_configmap.png) | Secret, ConfigMap et Job d'ingestion Kubernetes terminé (1/1) |
+| [02](evidence/02_bucket_raw.png) | Fichier brut déposé sur S3 par le Job (2 909 439 octets) |
+| [03](evidence/03_dbt_build.png) | `dbt build` : modèles et tests passés |
+| [04](evidence/04_quality_report.png) | Rapport qualité |
+| [05](evidence/05_gold_result.png) | Résultat gold : 10 pires liaisons et évolution annuelle |
+| [06](evidence/06_bucket_processed.png) | Données traitées sur S3 (silver, gold, quarantine, quality) |
+| [07](evidence/07_verification.png) | Vérification indépendante : `VERIFICATION PASSED` |
+| [08](evidence/08_bench_formats.png) | Benchmark CSV contre Parquet |
+| [09](evidence/09_bench_spark.png) | Benchmark Spark contre DuckDB |
