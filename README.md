@@ -2,7 +2,7 @@
 
 ## Authors
 - JOUINI Houyem
-- KHARRAT Mehdi
+- KHARRAT Mohammed Mehdi
 
 ## Prerequisites
 - Onyxia service `vscode-pyspark` (namespace `user-h-jouini-ece`) with `kubectl`, `aws` CLI and S3 credentials injected by Onyxia
